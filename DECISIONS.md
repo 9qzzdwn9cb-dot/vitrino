@@ -1,6 +1,6 @@
 # Key decisions
 
-The nine decisions that shaped this project, written as short decision records: the context, the options that
+The eight decisions that shaped this project, written as short decision records: the context, the options that
 were considered, what was chosen, and what it costs. Dates are when the decision was taken (Paris time).
 The full set of rules that follows from them is in [`CLAUDE.md`](CLAUDE.md).
 
@@ -136,21 +136,7 @@ visitors). GDPR requires a purpose, a retention period and actual deletion.
 "the secret key never leaves the server". It is exposed only to the workflow steps that need it, and is to be
 rotated with the other keys.
 
-## 8. No lawyer yet, a documented review instead
-
-**Date.** 30/11/2026.
-
-**Context.** The business needs legal notices, a privacy policy, terms of sale with a cooling-off waiver, and a
-data-processing clause. The budget does not cover a lawyer.
-
-**Decision.** Texts are drafted from official sources only (Légifrance, CNIL, service-public.fr), then reviewed twice
-before the first real message and the first payment: a review with legal-review tools, then an article-by-article
-cross-check against the sources. Any uncertain point is flagged to the founder, never settled silently.
-
-**Cost, accepted.** A real legal risk until a lawyer reviews the texts, which is planned as soon as the budget
-allows. It is listed in the README's limitations.
-
-## 9. Renaming the brand from Vitro to Vitrino
+## 8. Renaming the brand from Vitro to Vitrino
 
 **Date.** 08/12/2026.
 
