@@ -1,5 +1,7 @@
 # Vitrino
 
+[![Tests](https://github.com/9qzzdwn9cb-dot/vitrino/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/9qzzdwn9cb-dot/vitrino/actions/workflows/tests.yml)
+
 **Websites for neighbourhood shops, ready before the first conversation.**
 
 Vitrino finds local businesses (bakeries, hair salons, craftsmen, restaurants) whose website is missing, slow or
@@ -132,6 +134,10 @@ npm install && npm run dev
 npm test                             # 283 tests
 ```
 
+The same checks run on every push with GitHub Actions ([`tests.yml`](.github/workflows/tests.yml)): the backend
+tests on Python 3.11, the minimum supported version, and types, lint and tests for both Next.js apps on Node 22. No
+secret is needed: tests run against mocks and dummy keys.
+
 Fictitious data to try the pipeline without scraping: `python -m scripts.seed_raw_business` then
 `python -m agents.copywriter atelier-lea-coiffure` (from `backend/`).
 
@@ -142,8 +148,6 @@ Fictitious data to try the pipeline without scraping: `python -m scripts.seed_ra
 - **Solo project.** One person decides, builds and would run it. There is no on-call, no second reviewer.
 - **Legal texts not reviewed by a lawyer.** Terms, privacy policy and data-processing clause were written from
   official sources only and cross-checked, but no lawyer has read them yet. That is required before the first client.
-- **No continuous integration for tests.** GitHub Actions run the nightly backup and the daily GDPR purge, but tests
-  and linters are run by hand before each commit.
 - **Large files.** `backend/main.py` (≈2,400 lines) and `agents/concierge.py` (≈2,000) should be split by topic.
 - **Some code is mirrored between the two Next.js apps** (opening hours, photo framing) instead of living in a shared
   package. Each copy says so at the top.

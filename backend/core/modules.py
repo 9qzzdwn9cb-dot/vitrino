@@ -19,7 +19,7 @@ import copy
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, TypeVar
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
@@ -159,7 +159,10 @@ def _fmt_errors(exc: ValidationError) -> str:
     return " ; ".join(parts)
 
 
-def _parse[T: BaseModel](model: type[T], params: dict[str, Any] | None, what: str) -> T | None:
+_M = TypeVar("_M", bound=BaseModel)  # syntaxe TypeVar : compatible Python 3.11 (pas de def f[T] avant 3.12)
+
+
+def _parse(model: type[_M], params: dict[str, Any] | None, what: str) -> _M | None:
     if params is None:
         return None
     try:
