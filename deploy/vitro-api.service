@@ -1,0 +1,50 @@
+# Service systemd du backend FastAPI (agents, missions, notifications Web Push).
+# Installé par deploy/setup-vps.sh dans /etc/systemd/system/vitro-api.service
+# Écoute en local uniquement : jamais exposé (aucune entrée dans le tunnel Cloudflare), seul le QG l'appelle.
+[Unit]
+Description=Vitro API (FastAPI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Un utilisateur système PAR service : les trois ne peuvent pas lire le /proc/<pid>/environ les uns des autres.
+# Le groupe « vitro » (supplémentaire) donne seulement la lecture du code dans /opt/vitro/app.
+User=vitro-api
+Group=vitro-api
+SupplementaryGroups=vitro
+WorkingDirectory=/opt/vitro/app/backend
+# Lu par systemd (root) avant le lancement : le fichier (mode 600, propriétaire vitro) reste illisible pour le service.
+EnvironmentFile=/opt/vitro/api.env
+Environment=PYTHONUNBUFFERED=1
+# Le backend n'écrit rien sur le disque : pas de .pyc dans le dépôt (lecture seule).
+Environment=PYTHONDONTWRITEBYTECODE=1
+# UN SEUL worker : le notifier push, le verrou de lancement et les missions en arrière-plan vivent dans le processus.
+ExecStart=/opt/vitro/app/backend/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+# Arrêt propre : les missions en cours sont annulées puis marquées en échec.
+TimeoutStopSec=30
+# Durcissement
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# Aucun ReadWritePaths : le code ne crée ni fichier ni cache (traitement en mémoire, sorties vers Supabase).
+InaccessiblePaths=-/opt/vitro/.ssh -/opt/vitro/site.env -/opt/vitro/qg.env
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=800M
+
+[Install]
+WantedBy=multi-user.target

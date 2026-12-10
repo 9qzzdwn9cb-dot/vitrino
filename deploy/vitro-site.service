@@ -1,0 +1,57 @@
+# Service systemd du site-template (démos + sites clients).
+# Installé par deploy/setup-vps.sh dans /etc/systemd/system/vitro-site.service
+[Unit]
+Description=Vitro site-template (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Un utilisateur système PAR service : les trois ne peuvent pas lire le /proc/<pid>/environ les uns des autres.
+# Le groupe « vitro » (supplémentaire) donne seulement la lecture du code dans /opt/vitro/app.
+User=vitro-site
+Group=vitro-site
+SupplementaryGroups=vitro
+WorkingDirectory=/opt/vitro/app/site-template
+# Lu par systemd (root) avant le lancement : le fichier (mode 600, propriétaire vitro) reste illisible pour le service.
+EnvironmentFile=/opt/vitro/site.env
+Environment=NODE_ENV=production
+# Fichiers et dossiers créés à l'exécution (cache de .next) modifiables par le groupe : le compte vitro (membre du groupe)
+# doit pouvoir les effacer à la construction suivante (sinon EACCES et échec du déploiement). Rien pour les autres comptes.
+UMask=0007
+Environment=NEXT_TELEMETRY_DISABLED=1
+# Plafond du tas V8 sous MemoryMax (le reste : code natif, tampons).
+Environment="NODE_OPTIONS=--max-old-space-size=900 --dns-result-order=ipv4first"
+# Lancement direct de Next (sans npm). Écoute uniquement en local (-H) : seul le tunnel y accède.
+# « localhost » et non « 127.0.0.1 » : Next 16 renomme 127.0.0.1 en localhost dans l'URL vue par proxy.ts ;
+# avec -H 127.0.0.1, chaque réécriture vers /<site> était prise pour une URL externe et relayée (erreur 500).
+# --dns-result-order=ipv4first : localhost se résout en 127.0.0.1 (et non ::1), adresse visée par le tunnel et les contrôles.
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H localhost -p 3000
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+# Durcissement
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# Seul .next est inscriptible (groupe vitro-site, réglé par deploy.sh après chaque construction).
+ReadWritePaths=-/opt/vitro/app/site-template/.next
+InaccessiblePaths=-/opt/vitro/.ssh -/opt/vitro/api.env -/opt/vitro/qg.env
+# AF_NETLINK : os.networkInterfaces() de Node (non testé sans serveur : à retirer si le service démarre sans).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+MemoryMax=1200M
+
+[Install]
+WantedBy=multi-user.target

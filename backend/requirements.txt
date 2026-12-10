@@ -1,0 +1,22 @@
+# Vitro backend — Python 3.11+
+# Bornes basses testées, bornes hautes sur la version majeure.
+
+# API
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.32,<1.0
+
+# Validation & configuration
+pydantic>=2.11,<3.0
+pydantic-settings>=2.6,<3.0
+
+# Données
+supabase>=2.10,<3.0
+
+# Agents IA & intégrations
+google-genai>=1.0,<2.0
+apify-client>=1.8,<2.0
+httpx>=0.27,<1.0
+Pillow>=11.0,<13.0  # tri et conversion des photos (ancien site, Google)
+tenacity>=9.0,<10.0
+segno==1.6.6  # QR code SVG de l'affiche d'avis (étape 44)
+pywebpush==2.5.0  # notifications Web Push vers le QG (étape 45)

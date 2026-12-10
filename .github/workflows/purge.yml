@@ -1,0 +1,81 @@
+# Purge RGPD quotidienne (CLAUDE.md §8) : prospects inactifs depuis plus de 12 mois, demandes de devis de plus de
+# 12 mois, et données des sites 30 jours après la fin de l'essai ou du contrat.
+# Secrets du dépôt requis : SUPABASE_URL et SUPABASE_SECRET_KEY (clé secrète « sb_secret_... », voir database/RESTORE.md).
+# Planifié : suppression réelle (--apply) protégée par des garde-fous (prospects : plafond 50 ou 25 % des commerces ;
+# sites : plafond 10 par passage) : au-delà, rien n'est supprimé pour la phase concernée et le workflow passe au rouge
+# (code 3). Lancement manuel : simulation par défaut.
+# Les journaux ne contiennent que des nombres (--summary) : aucune donnée personnelle dans les logs GitHub.
+name: Purge RGPD
+
+on:
+  schedule:
+    - cron: "0 4 * * *" # chaque jour 4h UTC = 5h à Paris en hiver, 6h en été
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Supprimer réellement (sinon : simulation)"
+        type: boolean
+        default: false
+      force:
+        description: "Lever les garde-fous (lancement manuel délibéré)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: purge
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Les secrets ne sont exposés qu'aux deux étapes qui en ont besoin (jamais à pip ni aux actions tierces).
+    env:
+      # Planifié : toujours --apply. Manuel : selon les cases cochées (simulation par défaut).
+      PURGE_APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+      PURGE_FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+    steps:
+      - name: Vérifier les secrets
+        env:
+          VITRO_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITRO_SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          if [ -z "$VITRO_SUPABASE_URL" ] || [ -z "$VITRO_SUPABASE_SECRET_KEY" ]; then
+            echo "::error::Secrets SUPABASE_URL et SUPABASE_SECRET_KEY requis (voir database/RESTORE.md)."
+            exit 1
+          fi
+          case "$VITRO_SUPABASE_SECRET_KEY" in
+            sb_secret_*) ;;
+            *)
+              echo "::error::SUPABASE_SECRET_KEY doit être une clé secrète « sb_secret_... » (pas la clé publique)."
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Installer les dépendances
+        run: pip install -r backend/requirements.txt
+
+      - name: Purge des prospects inactifs
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+          VITRO_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITRO_SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          args="--summary"
+          [ "$PURGE_APPLY" = "true" ] && args="$args --apply"
+          [ "$PURGE_FORCE" = "true" ] && args="$args --force"
+          echo "Mode : $args"
+          python -m scripts.purge_prospects $args

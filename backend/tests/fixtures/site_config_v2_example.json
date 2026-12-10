@@ -1,0 +1,52 @@
+{
+  "theme": {"primaryColor": "#7A3E12", "secondaryColor": "#FFF6EC", "fontStyle": "classic"},
+  "archetype": "artisanal-warm",
+  "accentColor": "#C2410C",
+  "sections": [
+    {"type": "header", "variant": "top-bar-status"},
+    {"type": "hero", "variant": "full-bleed-overlay"},
+    {"type": "catalog", "variant": "photo-cards"},
+    {"type": "gallery", "variant": "masonry-grid"},
+    {"type": "testimonials", "variant": "cards-grid"},
+    {"type": "practical_info", "variant": "standard"}
+  ],
+  "hero": {
+    "headline": "Du bon pain, tous les matins",
+    "subheadline": "Boulangerie artisanale au coeur de Lyon, depuis 1987.",
+    "ctaText": "Appeler",
+    "ctaLink": "tel:+33478000000",
+    "heroImage": "https://img.example.com/hero.webp",
+    "heroImageAlt": "Devanture de la boulangerie"
+  },
+  "socialProof": {
+    "rating": 4.8,
+    "reviewCount": 142,
+    "featuredReviews": [
+      {"author": "Marie", "text": "Le meilleur pain du quartier, accueil adorable."},
+      {"author": "Paul", "text": "Croissants incroyables."}
+    ]
+  },
+  "servicesOrMenu": [
+    {"name": "Baguette tradition", "price": "1,20 €", "description": "Levain naturel.", "image": "https://img.example.com/baguette.webp"},
+    {"name": "Croissant", "price": "1,30 €", "image": "https://img.example.com/croissant.webp"},
+    {"name": "Éclair", "price": "3,00 €", "image": "https://img.example.com/eclair.webp"},
+    {"name": "Gâteau sur commande"}
+  ],
+  "gallery": [
+    {"url": "https://img.example.com/g1.webp", "alt": "Le comptoir"},
+    {"url": "https://img.example.com/g2.webp", "alt": "Le fournil"},
+    {"url": "https://img.example.com/g3.webp", "alt": "Les viennoiseries"}
+  ],
+  "practicalInfo": {
+    "hours": ["Mar-Sam : 07h00 - 19h30", "Dim : 07h00 - 13h00"],
+    "address": "1 rue X, 69001 Lyon",
+    "googleMapsEmbedUrl": "https://www.google.com/maps/embed?pb=abc"
+  },
+  "legal": {
+    "companyName": "Boulangerie Martin SARL",
+    "siret": "90000001000018",
+    "address": "1 rue X, 69001 Lyon",
+    "contact": "+33478000000",
+    "publicationDirector": "Jean Martin"
+  }
+}

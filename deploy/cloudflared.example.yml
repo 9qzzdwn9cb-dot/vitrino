@@ -1,0 +1,17 @@
+# Configuration du tunnel Cloudflare nommé (copiée en /etc/cloudflared/config.yml : voir procédure de déploiement privée).
+# Remplacer <TUNNEL_ID> (2 fois) par l'identifiant affiché à la création du tunnel,
+# et vitrino.test par votre domaine si différent.
+tunnel: <TUNNEL_ID>
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+
+# Les règles sont lues DANS L'ORDRE : la première qui correspond gagne. Ne pas intervertir.
+ingress:
+  # 1. Le QG (réservé au fondateur, protégé par sa connexion Supabase) : AVANT la règle générale,
+  #    sinon qg.vitrino.test serait servi par le site-template.
+  - hostname: qg.vitrino.test
+    service: http://127.0.0.1:3001
+  # 2. Domaine principal, toutes les démos (*.vitrino.test) et, plus tard, les domaines clients
+  #    (Cloudflare for SaaS) : tout va au site-template, qui choisit le site selon le nom de domaine.
+  - service: http://127.0.0.1:3000
+  # Le backend (API, port 8000) n'a VOLONTAIREMENT aucune entrée : il n'est joignable que depuis le serveur
+  # (le QG l'appelle en local). Ne jamais en ajouter une.

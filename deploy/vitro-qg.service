@@ -1,0 +1,55 @@
+# Service systemd du QG (dashboard Next.js, réservé au fondateur).
+# Installé par deploy/setup-vps.sh dans /etc/systemd/system/vitro-qg.service
+# Écoute en local uniquement ; le tunnel Cloudflare route qg.<domaine> vers ce port.
+[Unit]
+Description=Vitro QG (dashboard Next.js)
+After=network-online.target vitro-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Un utilisateur système PAR service : les trois ne peuvent pas lire le /proc/<pid>/environ les uns des autres.
+# Le groupe « vitro » (supplémentaire) donne seulement la lecture du code dans /opt/vitro/app.
+User=vitro-qg
+Group=vitro-qg
+SupplementaryGroups=vitro
+WorkingDirectory=/opt/vitro/app/dashboard
+# Lu par systemd (root) avant le lancement : le fichier (mode 600, propriétaire vitro) reste illisible pour le service.
+EnvironmentFile=/opt/vitro/qg.env
+Environment=NODE_ENV=production
+# Fichiers et dossiers créés à l'exécution (cache de .next) modifiables par le groupe : le compte vitro (membre du groupe)
+# doit pouvoir les effacer à la construction suivante (sinon EACCES et échec du déploiement). Rien pour les autres comptes.
+UMask=0007
+Environment=NEXT_TELEMETRY_DISABLED=1
+# Plafond du tas V8 sous MemoryMax (le reste : code natif, tampons).
+Environment=NODE_OPTIONS=--max-old-space-size=450
+# Lancement direct de Next (sans npm). Écoute uniquement en local (-H) : seul le tunnel y accède.
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3001
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+# Durcissement
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# Seul .next est inscriptible (groupe vitro-qg, réglé par deploy.sh après chaque construction).
+ReadWritePaths=-/opt/vitro/app/dashboard/.next
+InaccessiblePaths=-/opt/vitro/.ssh -/opt/vitro/site.env -/opt/vitro/api.env
+# AF_NETLINK : os.networkInterfaces() de Node (non testé sans serveur : à retirer si le service démarre sans).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+MemoryMax=700M
+
+[Install]
+WantedBy=multi-user.target

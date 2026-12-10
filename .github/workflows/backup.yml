@@ -1,0 +1,116 @@
+# Sauvegarde nocturne chiffrée de la base Vitro (CLAUDE.md §5), avec test de restauration à chaque passage.
+# Secrets du dépôt requis : SUPABASE_DB_URL (adresse « Session pooler », port 5432) et BACKUP_PASSPHRASE.
+# Procédure de restauration : database/RESTORE.md.
+name: Sauvegarde nocturne
+
+on:
+  schedule:
+    - cron: "0 1 * * *" # 1h UTC = 2h à Paris en hiver, 3h en été
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      RESTORE_URL: postgresql://postgres:restore@localhost:5433/postgres
+    steps:
+      - name: Vérifier les secrets
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Secrets SUPABASE_DB_URL et BACKUP_PASSPHRASE requis (voir database/RESTORE.md)."
+            exit 1
+          fi
+          if [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then
+            echo "::error::BACKUP_PASSPHRASE trop courte (20 caractères minimum)."
+            exit 1
+          fi
+
+      - name: Client PostgreSQL de la version du serveur
+        run: |
+          set -euo pipefail
+          num=$(psql "$DB_URL" -Atc "SHOW server_version_num")
+          major=$((num / 10000))
+          echo "Serveur PostgreSQL $major"
+          if [ ! -x "/usr/lib/postgresql/$major/bin/pg_dump" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y -qq "postgresql-client-$major"
+          fi
+          echo "PG_MAJOR=$major" >> "$GITHUB_ENV"
+          echo "PG_BIN=/usr/lib/postgresql/$major/bin" >> "$GITHUB_ENV"
+
+      - name: Base jetable pour le test de restauration
+        run: |
+          docker run -d --name restore -e POSTGRES_PASSWORD=restore -p 5433:5432 "postgres:$PG_MAJOR" >/dev/null
+          for _ in $(seq 1 30); do
+            "$PG_BIN/pg_isready" -q -d "$RESTORE_URL" && exit 0
+            sleep 2
+          done
+          echo "::error::La base jetable n'a pas démarré."
+          exit 1
+
+      - name: Sauvegarde et chiffrement
+        run: |
+          set -euo pipefail
+          umask 077
+          counts() {  # « table|lignes » pour chaque table du schéma public
+            sql=$("$PG_BIN/psql" "$1" -Atc "SELECT string_agg(format('SELECT %L, count(*) FROM public.%I', tablename, tablename), ' UNION ALL ' ORDER BY tablename) FROM pg_tables WHERE schemaname = 'public'")
+            "$PG_BIN/psql" "$1" -At -F '|' -c "$sql"
+          }
+          counts "$DB_URL" > before.txt
+          "$PG_BIN/pg_dump" "$DB_URL" --schema=public --format=custom --no-owner --file=vitro.dump
+          counts "$DB_URL" > after.txt
+          stamp=$(date -u +%Y-%m-%dT%H%MZ)
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 --s2k-count 65011712 --output "vitro-$stamp.dump.gpg" vitro.dump
+          rm -f vitro.dump  # le clair n'est jamais conservé
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          echo "Tables sauvegardées : $(wc -l < before.txt)"
+
+      - name: Test de restauration (depuis le fichier chiffré)
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --decrypt --output check.dump "vitro-$STAMP.dump.gpg"
+          # Sans les droits : les rôles Supabase (anon, authenticated…) n'existent pas dans la base jetable.
+          "$PG_BIN/pg_restore" --dbname="$RESTORE_URL" --clean --if-exists --no-owner --no-privileges --exit-on-error check.dump
+          rm -f check.dump
+          sql=$("$PG_BIN/psql" "$RESTORE_URL" -Atc "SELECT string_agg(format('SELECT %L, count(*) FROM public.%I', tablename, tablename), ' UNION ALL ' ORDER BY tablename) FROM pg_tables WHERE schemaname = 'public'")
+          "$PG_BIN/psql" "$RESTORE_URL" -At -F '|' -c "$sql" > restored.txt
+          # Chaque table doit exister et son nombre de lignes être compris entre les comptages d'avant et d'après la sauvegarde.
+          status=0
+          while IFS='|' read -r table b; do
+            a=$(awk -F'|' -v t="$table" '$1 == t { print $2 }' after.txt)
+            r=$(awk -F'|' -v t="$table" '$1 == t { print $2 }' restored.txt)
+            lo=$(( b < a ? b : a )); hi=$(( b > a ? b : a ))
+            if [ -z "$r" ] || [ "$r" -lt "$lo" ] || [ "$r" -gt "$hi" ]; then
+              echo "::error::$table : ${r:-absente} ligne(s) restaurée(s), attendu entre $lo et $hi."
+              status=1
+            else
+              echo "$table : $r"
+            fi
+          done < before.txt
+          [ "$(wc -l < before.txt)" -gt 0 ] || { echo "::error::Aucune table sauvegardée."; status=1; }
+          exit $status
+
+      - name: Conserver la sauvegarde chiffrée (14 jours)
+        if: ${{ !cancelled() && env.STAMP != '' }} # gardée même si le test de restauration échoue
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitro-${{ env.STAMP }}
+          path: vitro-${{ env.STAMP }}.dump.gpg
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
